@@ -1,0 +1,9 @@
+title = "Garden of Mercy frontend secret scanning"
+
+[allowlist]
+description = "Public YouTube playlist IDs used as React list keys; these are not credentials."
+regexes = [
+  '''PL7tGpntrFQt-YkOjoXWzq8WarQmaMPk5m''',
+  '''PL7tGpntrFQt_ykpOfPqY0SU8mfiGrWPwz''',
+  '''PL7tGpntrFQt-X1ZvVjKd--wz9ZFdDnL39'''
+]
