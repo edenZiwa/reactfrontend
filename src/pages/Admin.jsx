@@ -235,13 +235,18 @@ function RecordModal({ record, kind, onClose, onSave, onChangePassword, busy, be
         {kind === "inbox" && <div className="border rounded-3 p-3 mb-3"><strong>{record.subject || "Message"}</strong><p className="mb-0 mt-2 text-secondary" style={{ whiteSpace: "pre-wrap" }}>{record.message}</p></div>}
         {kind === "reconciliation" && <p className="text-secondary">Reference: <strong>{record.merchant_reference}</strong><br />Amount: {money(record.amount, record.currency)}<br />Current status: <StatusPill value={record.status} /></p>}
         {fields}
-        {kind === "users" && record.id && <div className="border rounded-3 p-3 mt-3">
-          <h3 className="h6 fw-bold">Change staff password</h3>
-          <p className="small text-secondary">This is a separate action and requires a password of at least 12 characters.</p>
-          <label className="form-label" htmlFor="record-new-password">New password</label>
-          <input id="record-new-password" className="form-control" type="password" autoComplete="new-password" minLength={12} value={form.password ?? ""} onChange={e => setForm({ ...form, password: e.target.value })} />
-          <button type="button" className="btn btn-outline-warning btn-sm mt-2" disabled={busy || (form.password || "").length < 12} onClick={() => onChangePassword(form.password)}>Update password</button>
-        </div>}
+        {kind === "users" && record.id && <>
+          <div className="alert alert-info small mb-3">
+            <strong>Profile details and passwords are saved separately.</strong> The “Save changes” button updates the name, email, roles and account status only. To change this account's password, use the dedicated action below.
+          </div>
+          <div className="border rounded-3 p-3 mt-3">
+            <h3 className="h6 fw-bold">Change staff password</h3>
+            <p className="small text-secondary">Enter a new password of at least 12 characters. This action is separate from saving profile details.</p>
+            <label className="form-label" htmlFor="record-new-password">New password</label>
+            <input id="record-new-password" className="form-control" type="password" autoComplete="new-password" minLength={12} value={form.password ?? ""} onChange={e => setForm({ ...form, password: e.target.value })} />
+            <button type="button" className="btn btn-outline-warning btn-sm mt-2" disabled={busy || (form.password || "").length < 12} onClick={() => onChangePassword(form.password)}>Change password</button>
+          </div>
+        </>}
       </div>
       <div className="d-flex justify-content-end gap-2 mt-4"><button className="btn btn-light border" onClick={onClose}>Cancel</button><button className="btn btn-success" disabled={busy} onClick={() => onSave(form)}>{busy ? "Saving…" : kind === "reconciliation" ? "Verify with provider" : "Save changes"}</button></div>
     </section>
