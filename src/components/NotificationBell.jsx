@@ -8,7 +8,7 @@ export default function NotificationBell({ navigate }) {
   const [failed, setFailed] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (status !== "authenticated" || !user?.id) { setUnread(0); return; }
+    if (status !== "authenticated" || !user?.id) { setUnread(0); setFailed(false); return; }
     try {
       const data = await apiRequest("/notifications?limit=1&offset=0");
       setUnread(Number(data.unreadCount) || 0);
@@ -23,8 +23,14 @@ export default function NotificationBell({ navigate }) {
     if (status !== "authenticated") return undefined;
     const timer = window.setInterval(refresh, 60000);
     const onFocus = () => refresh();
+    const onInboxChanged = () => refresh();
     window.addEventListener("focus", onFocus);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+    window.addEventListener("gom:notifications-updated", onInboxChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("gom:notifications-updated", onInboxChanged);
+    };
   }, [refresh, status]);
 
   if (status !== "authenticated") return null;
