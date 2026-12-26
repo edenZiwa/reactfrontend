@@ -3,6 +3,9 @@ import { useAuth } from "../auth/AuthProvider.jsx";
 import { apiRequest } from "../services/api.js";
 import { API_ORIGIN } from "../services/api-config.js";
 
+const PAGE_SIZE = 50;
+const notifyInboxChanged = () => window.dispatchEvent(new Event("gom:notifications-updated"));
+
 async function getCsrfHeaders() {
   const response = await fetch(`${API_ORIGIN}/auth/csrf`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
   const data = await response.json().catch(() => ({}));
@@ -19,30 +22,58 @@ const formatDate = value => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : new Intl.DateTimeFormat("en-UG",{dateStyle:"medium",timeStyle:"short"}).format(date);
 };
+
 export default function NotificationCenter({ navigate }) {
   const { status } = useAuth();
   const [items,setItems] = useState([]);
   const [filter,setFilter] = useState("all");
   const [unread,setUnread] = useState(0);
   const [total,setTotal] = useState(0);
+  const [offset,setOffset] = useState(0);
+  const [hasMore,setHasMore] = useState(false);
   const [loading,setLoading] = useState(true);
+  const [loadingMore,setLoadingMore] = useState(false);
   const [busyId,setBusyId] = useState("");
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
 
   const load = useCallback(async () => {
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setNotice("");
     try {
-      const data = await apiRequest("/notifications?limit=50&offset=0");
-      setItems(Array.isArray(data.notifications) ? data.notifications : []);
+      const data = await apiRequest(`/notifications?limit=${PAGE_SIZE}&offset=0`);
+      const rows = Array.isArray(data.notifications) ? data.notifications : [];
+      setItems(rows);
       setUnread(Number(data.unreadCount)||0);
       setTotal(Number(data.total)||0);
+      setOffset(rows.length);
+      setHasMore(rows.length < (Number(data.total)||0));
     } catch(e) { setError(e.message || "Could not load your notifications."); }
     finally { setLoading(false); }
   },[]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true); setError("");
+    try {
+      const data = await apiRequest(`/notifications?limit=${PAGE_SIZE}&offset=${offset}`);
+      const rows = Array.isArray(data.notifications) ? data.notifications : [];
+      setItems(current => {
+        const existing = new Set(current.map(item => item.id));
+        return [...current, ...rows.filter(item => !existing.has(item.id))];
+      });
+      setUnread(Number(data.unreadCount)||0);
+      setTotal(Number(data.total)||0);
+      setOffset(value => value + rows.length);
+      setHasMore(offset + rows.length < (Number(data.total)||0) && rows.length > 0);
+    } catch(e) { setError(e.message || "Could not load older notifications."); }
+    finally { setLoadingMore(false); }
+  },[hasMore,loadingMore,offset]);
+
   useEffect(()=>{ if(status==="authenticated") load(); else if(status!=="loading") setLoading(false); },[status,load]);
+  useEffect(()=>{ if(status!=="authenticated") return undefined; const refresh=()=>load(); window.addEventListener("gom:notifications-updated",refresh); return ()=>window.removeEventListener("gom:notifications-updated",refresh); },[status,load]);
 
   const visible = useMemo(()=>items.filter(item=>filter==="all"||item.category===filter),[items,filter]);
+
   async function markRead(item) {
     if(item.read_at) return;
     setBusyId(item.id); setError(""); setNotice("");
@@ -50,18 +81,21 @@ export default function NotificationCenter({ navigate }) {
       await apiRequest(`/notifications/${encodeURIComponent(item.id)}/read`,{method:"PATCH",headers:await getCsrfHeaders()});
       setItems(current=>current.map(row=>row.id===item.id?{...row,read_at:new Date().toISOString()}:row));
       setUnread(value=>Math.max(0,value-1));
-    } catch(e) { setError(e.message); }
+      notifyInboxChanged();
+    } catch(e) { setError(e.message || "Could not update this notification."); }
     finally { setBusyId(""); }
   }
+
   async function markAllRead() {
     setBusyId("all"); setError(""); setNotice("");
     try {
       await apiRequest("/notifications/read-all",{method:"POST",headers:await getCsrfHeaders()});
       setItems(current=>current.map(row=>({...row,read_at:row.read_at||new Date().toISOString()})));
-      setUnread(0); setNotice("All notifications marked as read.");
-    } catch(e) { setError(e.message); }
+      setUnread(0); setNotice("All notifications marked as read."); notifyInboxChanged();
+    } catch(e) { setError(e.message || "Could not mark notifications as read."); }
     finally { setBusyId(""); }
   }
+
   async function remove(item) {
     setBusyId(item.id); setError(""); setNotice("");
     try {
@@ -69,12 +103,13 @@ export default function NotificationCenter({ navigate }) {
       setItems(current=>current.filter(row=>row.id!==item.id));
       setTotal(value=>Math.max(0,value-1));
       if(!item.read_at) setUnread(value=>Math.max(0,value-1));
-      setNotice("Notification removed.");
-    } catch(e) { setError(e.message); }
+      setNotice("Notification removed."); notifyInboxChanged();
+    } catch(e) { setError(e.message || "Could not remove this notification."); }
     finally { setBusyId(""); }
   }
+
   function openItem(item) {
-    if(!item.read_at) markRead(item);
+    if(!item.read_at) void markRead(item);
     const target = typeof item.target_path==="string" && item.target_path.startsWith("/") && !item.target_path.startsWith("//") ? item.target_path : "/";
     navigate?.(target);
   }
@@ -106,13 +141,13 @@ export default function NotificationCenter({ navigate }) {
           <span className={`rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 ${item.read_at?"bg-body-secondary text-secondary":"bg-success-subtle text-success"}`} style={{width:42,height:42}}><i className={`bi ${item.category==="events"?"bi-calendar-event":item.category==="programs"?"bi-collection":item.category==="impact"?"bi-graph-up-arrow":item.category==="account"?"bi-person-check":"bi-bell"}`} aria-hidden="true"/></span>
           <div className="flex-grow-1 min-w-0">
             <div className="d-flex flex-wrap align-items-center gap-2"><h2 className="h6 fw-bold mb-0">{item.title}</h2>{!item.read_at&&<span className="badge text-bg-success">New</span>}<span className="badge text-bg-light border text-dark text-capitalize">{item.category}</span></div>
-            <p className="mb-2 mt-2">{item.body}</p>
-            <time className="small text-secondary" dateTime={item.created_at}>{formatDate(item.created_at)}</time>
+            <p className="mb-2 mt-2">{item.body}</p><time className="small text-secondary" dateTime={item.created_at}>{formatDate(item.created_at)}</time>
             <div className="d-flex flex-wrap gap-2 mt-3"><button className="btn btn-sm btn-success" onClick={()=>openItem(item)}>{item.target_path&&item.target_path!=="/"?"View update":"Open"} <i className="bi bi-arrow-right ms-1" aria-hidden="true"/></button>{!item.read_at&&<button className="btn btn-sm btn-outline-secondary" disabled={busyId===item.id} onClick={()=>markRead(item)}>Mark read</button>}<button className="btn btn-sm btn-link text-danger text-decoration-none" disabled={busyId===item.id} onClick={()=>remove(item)} aria-label={`Delete notification: ${item.title}`}>Delete</button></div>
           </div>
         </div>
        </article>)}</div>}
-      <p className="small text-secondary mt-3 mb-0">Showing up to 50 most recent notifications. Push notification delivery is managed separately in <button className="btn btn-link btn-sm p-0 align-baseline" onClick={()=>navigate?.("/notifications")}>notification settings</button>.</p>
+      {!loading&&hasMore&&<div className="text-center mt-3"><button className="btn btn-outline-success" onClick={loadMore} disabled={loadingMore}>{loadingMore?<><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading older notifications…</>:"Load older notifications"}</button></div>}
+      {!loading&&items.length>0&&<p className="small text-secondary mt-3 mb-0">Showing {items.length} of {total} notifications. Push notification delivery is managed separately in <button className="btn btn-link btn-sm p-0 align-baseline" onClick={()=>navigate?.("/notifications")}>notification settings</button>.</p>}
     </div></div>
   </main>;
 }
