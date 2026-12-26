@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import GoogleSignIn from "./GoogleSignIn.jsx";
 import { useTheme } from "./ThemeProvider.jsx";
 import LanguageSelector from "./LanguageSelector.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 
 const NAV = [
   ["Home", "/"],
@@ -151,12 +152,15 @@ function Header({ path = "/", navigate }) {
             alt="Garden of Mercy Foundation — Sowing seeds of mercy and compassion"
           />
         </AppLink>
-        <button ref={menuToggleRef} className="menu-toggle" type="button" aria-expanded={open} aria-controls="main-navigation"
+        <div className="d-flex align-items-center gap-2">
+          <NotificationBell navigate={navigate} />
+          <button ref={menuToggleRef} className="menu-toggle" type="button" aria-expanded={open} aria-controls="main-navigation"
           aria-label={open ? "Close navigation menu" : t("navigation.open")}
           onClick={() => setOpen((previous) => !previous)}>
           <span>{open ? "Close" : t("navigation.menu")}</span>
           <span className="menu-toggle-icon" aria-hidden="true">{open ? "✕" : "☰"}</span>
-        </button>
+          </button>
+        </div>
         <nav ref={navRef} id="main-navigation" className={open ? "main-nav is-open" : "main-nav"} aria-label={t("navigation.main")}>
           <div className="mobile-nav-section p-2 mobile-nav-explore">
             <p className="mobile-nav-heading">Explore</p>
