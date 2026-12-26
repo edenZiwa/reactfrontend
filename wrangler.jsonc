@@ -1,0 +1,6 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mercygarden",
+  "compatibility_date": "2026-12-26",
+  "previews": {}
+}
