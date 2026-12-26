@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider.jsx";
 import { apiRequest } from "../services/api.js";
+import { API_ORIGIN } from "../services/api-config.js";
+
+async function getCsrfHeaders() {
+  const response = await fetch(`${API_ORIGIN}/auth/csrf`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.csrfToken) throw new Error(data.error || data.message || "Your secure session could not be verified. Please try again.");
+  return { "X-CSRF-Token": data.csrfToken };
+}
 
 const FILTERS = [
   ["all","All updates"],["announcements","Announcements"],["programs","Programs"],
@@ -39,7 +47,7 @@ export default function NotificationCenter({ navigate }) {
     if(item.read_at) return;
     setBusyId(item.id); setError(""); setNotice("");
     try {
-      await apiRequest(`/notifications/${encodeURIComponent(item.id)}/read`,{method:"PATCH"});
+      await apiRequest(`/notifications/${encodeURIComponent(item.id)}/read`,{method:"PATCH",headers:await getCsrfHeaders()});
       setItems(current=>current.map(row=>row.id===item.id?{...row,read_at:new Date().toISOString()}:row));
       setUnread(value=>Math.max(0,value-1));
     } catch(e) { setError(e.message); }
@@ -48,7 +56,7 @@ export default function NotificationCenter({ navigate }) {
   async function markAllRead() {
     setBusyId("all"); setError(""); setNotice("");
     try {
-      await apiRequest("/notifications/read-all",{method:"POST"});
+      await apiRequest("/notifications/read-all",{method:"POST",headers:await getCsrfHeaders()});
       setItems(current=>current.map(row=>({...row,read_at:row.read_at||new Date().toISOString()})));
       setUnread(0); setNotice("All notifications marked as read.");
     } catch(e) { setError(e.message); }
@@ -57,7 +65,7 @@ export default function NotificationCenter({ navigate }) {
   async function remove(item) {
     setBusyId(item.id); setError(""); setNotice("");
     try {
-      await apiRequest(`/notifications/${encodeURIComponent(item.id)}`,{method:"DELETE"});
+      await apiRequest(`/notifications/${encodeURIComponent(item.id)}`,{method:"DELETE",headers:await getCsrfHeaders()});
       setItems(current=>current.filter(row=>row.id!==item.id));
       setTotal(value=>Math.max(0,value-1));
       if(!item.read_at) setUnread(value=>Math.max(0,value-1));
