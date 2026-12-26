@@ -67,7 +67,7 @@ export default function PushNotificationPrompt() {
           update("subscribed");
         } catch (error) {
           console.error("Existing push subscription could not be synchronized:", error);
-          update("error");
+          update(error?.status === 409 ? "conflict" : "error");
         }
       }).catch(() => update(wasDismissed() ? "dismissed" : "ready"));
       return () => { cancelled = true; };
@@ -113,13 +113,29 @@ export default function PushNotificationPrompt() {
       setState("subscribed");
     } catch (error) {
       console.error("Push subscription could not be completed:", error);
-      setState("error");
+      setState(error?.status === 409 ? "conflict" : "error");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!["ready", "error"].includes(state)) return null;
+  async function resetConflictingSubscription() {
+    setBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) await subscription.unsubscribe();
+      setClosing(false);
+      setState("ready");
+    } catch (error) {
+      console.error("Could not reset the conflicting browser subscription:", error);
+      setState("conflict");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!["ready", "error", "conflict"].includes(state)) return null;
 
   return (
     <aside className={`gom-push-prompt ${closing ? "is-closing" : ""}`} aria-label="Notification settings">
@@ -129,11 +145,12 @@ export default function PushNotificationPrompt() {
           <strong>Stay connected with Garden of Mercy</strong>
           <p>Receive important foundation announcements, program updates and impact stories.</p>
           {state === "error" && <span className="gom-push-prompt__error" role="alert">We couldn't enable notifications. Please try again.</span>}
+          {state === "conflict" && <span className="gom-push-prompt__error" role="alert">This browser subscription is linked to another account. Reset this browser link, then enable notifications again while signed in to the intended account.</span>}
         </div>
         <div className="gom-push-prompt__actions">
-          <button type="button" className="btn btn-success btn-sm" onClick={subscribe} disabled={busy}>
+          {state === "conflict" ? <button type="button" className="btn btn-success btn-sm" onClick={resetConflictingSubscription} disabled={busy}>{busy ? "Resetting…" : "Reset browser link"}</button> : <button type="button" className="btn btn-success btn-sm" onClick={subscribe} disabled={busy}>
             {busy ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />Enabling…</> : "Enable"}
-          </button>
+          </button>}
           <button type="button" className="gom-push-prompt__dismiss" aria-label="Dismiss notification prompt" onClick={() => {
             markDismissed();
             setClosing(true);
