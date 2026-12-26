@@ -25,6 +25,11 @@ jobs:
         run: npm test
       - name: Build Vite application
         run: npm run build
+      - name: Verify Cloudflare SPA fallback configuration
+        run: |
+          test -f dist/_redirects
+          grep -Fxq '/* /index.html 200' dist/_redirects
+          grep -Fq '"not_found_handling": "single-page-application"' wrangler.jsonc
       - name: Smoke test built SPA routes and PWA assets
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/gom-preview.log 2>&1 &
