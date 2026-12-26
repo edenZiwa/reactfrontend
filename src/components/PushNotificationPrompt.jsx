@@ -20,20 +20,30 @@ function markDismissed() {
   try { sessionStorage.setItem(DISMISS_KEY, "1"); } catch {}
 }
 
+async function getCsrfToken() {
+  const response = await fetch(`${API_ORIGIN}/auth/csrf`, {
+    credentials: "include",
+    cache: "no-store"
+  });
+  if (!response.ok) throw new Error("Could not obtain CSRF token.");
+  const data = await response.json();
+  if (!data.csrfToken) throw new Error("Secure session token unavailable.");
+  return data.csrfToken;
+}
+
 export default function PushNotificationPrompt() {
   const [state, setState] = useState("checking");
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
-  const preferences = { announcements: true, programs: true, events: true, impact: true };
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       setState("unsupported");
-      return;
+      return undefined;
     }
     if (Notification.permission === "denied") {
       setState("denied");
-      return;
+      return undefined;
     }
 
     let cancelled = false;
@@ -47,14 +57,12 @@ export default function PushNotificationPrompt() {
           return;
         }
         try {
-          const csrfResponse = await fetch(`${API_ORIGIN}/auth/csrf`, { credentials: "include", cache: "no-store" });
-          if (!csrfResponse.ok) throw new Error("Could not obtain CSRF token.");
-          const csrfData = await csrfResponse.json();
-          if (!csrfData.csrfToken) throw new Error("Secure session token unavailable.");
+          // Re-sync the endpoint only. The server deliberately preserves all
+          // existing preferences and initializes defaults only for new rows.
           await apiRequest("/push/subscriptions", {
             method: "POST",
-            headers: { "X-CSRF-Token": csrfData.csrfToken },
-            body: JSON.stringify({ subscription: subscription.toJSON(), preferences }),
+            headers: { "X-CSRF-Token": await getCsrfToken() },
+            body: JSON.stringify({ subscription: subscription.toJSON() })
           });
           update("subscribed");
         } catch (error) {
@@ -64,6 +72,7 @@ export default function PushNotificationPrompt() {
       }).catch(() => update(wasDismissed() ? "dismissed" : "ready"));
       return () => { cancelled = true; };
     }
+
     update(wasDismissed() ? "dismissed" : "ready");
     return () => { cancelled = true; };
   }, []);
@@ -94,17 +103,12 @@ export default function PushNotificationPrompt() {
       const existingSubscription = await registration.pushManager.getSubscription();
       const subscription = existingSubscription || await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: decodeKey(keyData.publicKey),
+        applicationServerKey: decodeKey(keyData.publicKey)
       });
-      const csrfResponse = await fetch(`${API_ORIGIN}/auth/csrf`, { credentials: "include" });
-      if (!csrfResponse.ok) throw new Error("Could not obtain CSRF token.");
-      const csrf = await csrfResponse.json();
-      const csrfToken = csrf.csrfToken || csrf.token;
-      if (!csrfToken) throw new Error("Secure session token unavailable.");
       await apiRequest("/push/subscriptions", {
         method: "POST",
-        headers: { "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ subscription: subscription.toJSON(), preferences }),
+        headers: { "X-CSRF-Token": await getCsrfToken() },
+        body: JSON.stringify({ subscription: subscription.toJSON() })
       });
       setState("subscribed");
     } catch (error) {

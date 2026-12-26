@@ -17,33 +17,19 @@ import {
 
 import { ExpirationPlugin } from "workbox-expiration";
 
-// The build identifier lets the app remember dismissal for this exact update.
 const GOM_BUILD_ID = __GOM_BUILD_ID__;
-
-// Precache the actual Vite build assets
 precacheAndRoute(self.__WB_MANIFEST);
-
 cleanupOutdatedCaches();
 
-// Offline navigation fallback
 const navigationHandler = createHandlerBoundToURL("/index.html");
-
 registerRoute(
   new NavigationRoute(navigationHandler, {
     denylist: [
-      /^\/api(?:\/|$)/,
-      /^\/auth(?:\/|$)/,
-      /^\/admin(?:\/|$)/,
-      /^\/account(?:\/|$)/,
-      /^\/donation-result(?:\/|$)/,
-      /^\/login(?:\/|$)/,
-      /^\/forgot-password(?:\/|$)/,
-      /^\/reset-password(?:\/|$)/
+      /^\/(?:api|auth|admin|account|donation-result|login|forgot-password|reset-password)(?:\/|$)/
     ]
   })
 );
 
-// Public static images
 registerRoute(
   ({ request, url }) =>
     request.destination === "image" &&
@@ -51,32 +37,20 @@ registerRoute(
     url.pathname.startsWith("/images/"),
   new CacheFirst({
     cacheName: "gom-public-images-v1",
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 100,
-        maxAgeSeconds: 30 * 24 * 60 * 60
-      })
-    ]
+    plugins: [new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 })]
   })
 );
 
-// Public CSS and JavaScript not already precached
 registerRoute(
   ({ request, url }) =>
     url.origin === self.location.origin &&
     ["style", "script", "font"].includes(request.destination),
   new StaleWhileRevalidate({
     cacheName: "gom-public-assets-v1",
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 100,
-        maxAgeSeconds: 7 * 24 * 60 * 60
-      })
-    ]
+    plugins: [new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 })]
   })
 );
 
-// Public pages that require fresh information
 registerRoute(
   ({ request, url }) =>
     request.destination === "document" &&
@@ -85,83 +59,79 @@ registerRoute(
   new NetworkFirst({
     cacheName: "gom-public-documents-v1",
     networkTimeoutSeconds: 3,
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 30,
-        maxAgeSeconds: 24 * 60 * 60
-      })
-    ]
+    plugins: [new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 24 * 60 * 60 })]
   })
 );
 
-// Respond to the application with this waiting worker's build identifier.
 self.addEventListener("message", (event) => {
   if (event.data?.type === "GET_BUILD_ID") {
     event.ports?.[0]?.postMessage({ buildId: GOM_BUILD_ID });
     return;
   }
-
-  // Activate only when the user explicitly accepts the update.
-  if (event.data?.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-// Receive a push notification
 self.addEventListener("push", (event) => {
   let data = {};
-
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = {
-      title: "Garden of Mercy Foundation",
-      body: "You have a new announcement."
-    };
+    data = { title: "Garden of Mercy Foundation", body: "You have a new announcement." };
   }
 
   const title = data.title || "Garden of Mercy Foundation";
+  const campaignId = typeof data.campaignId === "string" &&
+    /^[0-9a-f-]{36}$/i.test(data.campaignId) ? data.campaignId : null;
+  let analyticsUrl = null;
+
+  // Accept only the foundation's HTTPS API click endpoint. Notification
+  // payloads must never turn a click into an arbitrary cross-origin request.
+  try {
+    const candidate = new URL(data.analyticsUrl);
+    if (
+      candidate.protocol === "https:" &&
+      candidate.hostname === "api.gardenofmercy.org" &&
+      /^\/api\/push\/click\/[0-9a-f-]{36}$/i.test(candidate.pathname)
+    ) analyticsUrl = candidate.href;
+  } catch {
+    analyticsUrl = null;
+  }
+
   const options = {
     body: data.body || "You have a new update.",
     icon: "/images/garden_of_mercy_icon.png",
     badge: "/images/garden_of_mercy_icon.png",
     tag: data.tag || "gom-announcement",
-    data: { url: data.url || "/" },
+    data: {
+      url: typeof data.url === "string" && data.url.startsWith("/") && !data.url.startsWith("//") ? data.url : "/",
+      campaignId,
+      analyticsUrl
+    },
     vibrate: [100, 50, 100]
   };
-
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Handle notification clicks
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const analyticsUrl = event.notification.data?.analyticsUrl;
   const campaignId = event.notification.data?.campaignId;
-  if (analyticsUrl && campaignId) {
-    event.waitUntil(fetch(analyticsUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ campaignId }),
-      keepalive: true
-    }).catch(() => undefined));
-  }
+  const analyticsRequest = analyticsUrl && campaignId
+    ? fetch(analyticsUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId }),
+        keepalive: true
+      }).catch(() => undefined)
+    : Promise.resolve();
 
-  const target = new URL(
-    event.notification.data?.url || "/",
-    self.location.origin
-  );
-
-  // Never allow notifications to navigate to external URLs.
+  const target = new URL(event.notification.data?.url || "/", self.location.origin);
   if (target.origin !== self.location.origin) return;
 
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({
-      type: "window",
-      includeUncontrolled: true
-    });
-
+    await analyticsRequest;
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
       if ("focus" in client) {
         await client.focus();
@@ -169,7 +139,6 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
     }
-
     await self.clients.openWindow(target.href);
   })());
 });
