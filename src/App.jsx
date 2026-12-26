@@ -51,6 +51,7 @@ const Cofounder = React.lazy(() => import("./pages/Cofounder.jsx"));
 const PowerOfRevelation = React.lazy(() => import("./pages/PowerOfRevelation.jsx"));
 const Admin = React.lazy(() => import("./pages/Admin.jsx"));
 const NotificationSettings = React.lazy(() => import("./pages/NotificationSettings.jsx"));
+const NotificationCenter = React.lazy(() => import("./pages/NotificationCenter.jsx"));
 
 function RouteLoading() {
   return (
@@ -294,6 +295,10 @@ function App() {
 
     case "/notifications":
       page = <NotificationSettings navigate={navigate} />;
+      break;
+
+    case "/notification-center":
+      page = <NotificationCenter navigate={navigate} />;
       break;
 
     case "/account":
