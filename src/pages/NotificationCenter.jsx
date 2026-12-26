@@ -134,7 +134,7 @@ export default function NotificationCenter({ navigate }) {
         <select id="gom-notification-filter" className="form-select form-select-sm" style={{maxWidth:260}} value={filter} onChange={e=>setFilter(e.target.value)}>{FILTERS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
         <button className="btn btn-success btn-sm" disabled={!unread||busyId==="all"} onClick={markAllRead}>{busyId==="all"?"Updating…":"Mark all as read"}</button>
       </div>
-      {loading?<div className="text-center py-5" role="status"><span className="spinner-border text-success" aria-hidden="true/> <span className="visually-hidden">Loading notifications…</span></div>:
+      {loading?<div className="text-center py-5" role="status"><span className="spinner-border text-success" aria-hidden="true"/> <span className="visually-hidden">Loading notifications…</span></div>:
        visible.length===0?<div className="card border-0 bg-body-tertiary"><div className="card-body text-center py-5"><i className="bi bi-bell-slash display-5 text-secondary" aria-hidden="true"/><h2 className="h5 mt-3">You're all caught up</h2><p className="text-secondary mb-0">{items.length?"There are no notifications in this category.":"New foundation updates will appear here."}</p></div></div>:
        <div className="list-group shadow-sm">{visible.map(item=><article key={item.id} className={`list-group-item p-3 p-md-4 ${item.read_at?"":"border-start border-4 border-success"}`}>
         <div className="d-flex align-items-start gap-3">
