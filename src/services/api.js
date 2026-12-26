@@ -48,7 +48,11 @@ export async function apiRequest(path, options = {}) {
     }
 
     if (!response.ok) {
-        throw new Error(data.message || data.error || statusMessage(response.status));
+        const error = new Error(data.message || data.error || statusMessage(response.status));
+        error.status = response.status;
+        error.code = data.error || null;
+        error.requestId = data.requestId || null;
+        throw error;
     }
     return data;
 }
