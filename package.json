@@ -17,7 +17,7 @@
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.2",
     "firebase": "^11.10.0",
-    "i18next": "^25.10.10",
+    "i18next": "^26.3.4",
     "i18next-http-backend": "^4.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -33,6 +33,7 @@
     "glob": "^14.0.2",
     "minimatch": "^11.0.1",
     "deepmerge": "4.1.2",
-    "picomatch": "^4.0.3"
+    "picomatch": "^4.0.3",
+    "websocket-driver": "^0.8.3"
   }
 }
