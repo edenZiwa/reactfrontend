@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "gom-email-dispatch",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": false,
+  "vars": {
+    "API_BASE_URL": "https://api.gardenofmercy.org"
+  },
+  "secrets": {
+    "required": ["INTERNAL_JOB_TOKEN"]
+  },
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
