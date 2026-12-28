@@ -6,7 +6,7 @@ This is a **separate Cloudflare Worker** for scheduled email delivery. It does n
 
 Every two minutes (UTC), Cloudflare invokes the Worker's `scheduled()` handler. It makes one authenticated request to:
 
-`POST https://api.gardenofmercy.org/api/auth/internal/email/dispatch`
+`POST https://api.gardenofmercy.org/auth/internal/email/dispatch`
 
 The backend remains responsible for claiming queued messages, Resend delivery, idempotency, retry/backoff, stale-job recovery, and recording permanent failures. The Worker only provides the scheduler. A non-2xx backend response or network error fails the scheduled invocation so it is visible in Cloudflare Worker logs.
 
